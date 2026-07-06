@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waitlist — Live Floor Simulator</title>
+<style>
+  :root{
+    --ink:#1c1a17;
+    --paper:#f6f2ea;
+    --line:#d8cfbf;
+    --board:#2a2622;
+    --board-line:#4a4239;
+    --free:#4f7a5c;
+    --occupied:#b3492f;
+    --soon:#c99a3a;
+    --accent:#b3492f;
+    --chalk:#efe7d6;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:'Courier New', ui-monospace, monospace;
+    padding:24px;
+  }
+  .wrap{max-width:1200px;margin:0 auto;}
+  header{
+    display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:3px solid var(--ink);
+    padding-bottom:12px;margin-bottom:20px;flex-wrap:wrap;gap:10px;
+  }
+  h1{
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size:28px;margin:0;letter-spacing:0.5px;
+  }
+  .subtitle{font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#665e50;margin-top:2px;}
+  .clock{
+    font-family: Georgia, serif;
+    font-size:22px;background:var(--board);color:var(--chalk);
+    padding:8px 16px;border-radius:2px;
+  }
+  .controls{display:flex;gap:8px;align-items:center;margin-bottom:20px;flex-wrap:wrap;}
+  button{
+    font-family:inherit;font-size:13px;letter-spacing:0.5px;
+    background:var(--ink);color:var(--paper);border:none;
+    padding:9px 16px;cursor:pointer;text-transform:uppercase;
+  }
+  button:hover{background:var(--accent);}
+  button.ghost{background:transparent;color:var(--ink);border:1px solid var(--ink);}
+  button.ghost:hover{background:var(--ink);color:var(--paper);}
+  select, input{
+    font-family:inherit;font-size:13px;padding:8px 10px;
+    border:1px solid var(--line);background:#fff;
+  }
+  .speed-label{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#665e50;}
+  .grid{display:grid;grid-template-columns:1.3fr 1fr;gap:24px;}
+  @media (max-width:900px){.grid{grid-template-columns:1fr;}}
+
+  .panel{background:#fff;border:1px solid var(--line);padding:18px;}
+  .panel h2{
+    font-family:Georgia,serif;font-size:16px;margin:0 0 4px;
+    border-bottom:2px solid var(--ink);padding-bottom:8px;
+  }
+  .stat-row{display:flex;gap:16px;margin:12px 0 16px;flex-wrap:wrap;}
+  .stat{flex:1;min-width:90px;background:var(--board);color:var(--chalk);padding:10px 12px;}
+  .stat .n{font-family:Georgia,serif;font-size:22px;line-height:1;}
+  .stat .l{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:#b8ab8f;margin-top:4px;}
+
+  .floor{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin-top:12px;}
+  .table{
+    aspect-ratio:1;border-radius:3px;position:relative;
+    display:flex;align-items:center;justify-content:center;
+    font-size:10px;color:#fff;font-weight:bold;
+    background:var(--free);cursor:default;
+  }
+  .table.six{border-radius:50%;}
+  .table.occ{background:var(--occupied);}
+  .table.soon{background:var(--soon);}
+  .table .mins{position:absolute;bottom:-14px;font-size:9px;color:#665e50;}
+  .legend{display:flex;gap:14px;margin-top:20px;font-size:11px;flex-wrap:wrap;}
+  .legend span{display:inline-flex;align-items:center;gap:5px;}
+  .dot{width:10px;height:10px;border-radius:2px;display:inline-block;}
+
+  form{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;}
+  form .row{display:flex;gap:8px;}
+  form input, form select{flex:1;}
+
+  .wait-list{list-style:none;margin:0;padding:0;max-height:420px;overflow-y:auto;}
+  .wait-list li{
+    border-bottom:1px dashed var(--line);
+    padding:10px 4px;display:flex;justify-content:space-between;align-items:center;gap:8px;
+  }
+  .party-name{font-weight:bold;}
+  .party-meta{font-size:11px;color:#665e50;}
+  .quote{
+    font-family:Georgia,serif;font-size:15px;background:var(--chalk);
+    padding:4px 10px;white-space:nowrap;border:1px solid var(--line);
+  }
+  .quote.over{color:var(--accent);border-color:var(--accent);}
+  .seat-btn{
+    background:var(--free);color:#fff;border:none;padding:6px 10px;
+    font-size:11px;cursor:pointer;text-transform:uppercase;
+  }
+  .empty-note{font-size:12px;color:#8a806e;padding:12px 4px;}
+  .log{
+    font-size:11px;color:#665e50;max-height:120px;overflow-y:auto;
+    border-top:1px solid var(--line);margin-top:14px;padding-top:10px;
+  }
+  .log div{padding:2px 0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>The Waiting List</h1>
+      <div class="subtitle" id="subtitle">Live floor simulator — 60 four-tops · 30 six-tops</div>
+    </div>
+    <div class="clock" id="clock">6:00 PM</div>
+  </header>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <h2 style="font-size:14px;">Floor setup</h2>
+    <form id="floorConfigForm" style="display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin-top:10px;">
+      <div>
+        <div class="speed-label">4-top tables</div>
+        <input type="number" id="cfgFourCount" min="0" max="200" value="60" style="width:80px;">
+      </div>
+      <div>
+        <div class="speed-label">4-top turnover (min)</div>
+        <input type="number" id="cfgFourTurn" min="1" max="600" value="60" style="width:80px;">
+      </div>
+      <div>
+        <div class="speed-label">6-top tables</div>
+        <input type="number" id="cfgSixCount" min="0" max="200" value="30" style="width:80px;">
+      </div>
+      <div>
+        <div class="speed-label">6-top turnover (min)</div>
+        <input type="number" id="cfgSixTurn" min="1" max="600" value="80" style="width:80px;">
+      </div>
+      <div>
+        <div class="speed-label">Walk time (min)</div>
+        <input type="number" id="cfgWalk" min="0" max="60" value="2" style="width:80px;">
+      </div>
+      <button type="submit">Apply &amp; reset floor</button>
+    </form>
+  </div>
+
+  <div class="controls">
+    <form id="fullHouseForm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <span class="speed-label" style="font-weight:bold;">Full House Simulator</span>
+      <span class="speed-label">Seat</span>
+      <input type="number" id="fhTables" min="1" max="200" value="90" style="width:70px;">
+      <span class="speed-label">tables over</span>
+      <input type="number" id="fhMinutes" min="1" max="240" value="60" style="width:70px;">
+      <span class="speed-label">minutes</span>
+      <button type="submit">Fill instantly</button>
+    </form>
+    <button class="ghost" id="resetBtn">Reset</button>
+    <button class="ghost" id="toggleFloorBtn">Show table view</button>
+  </div>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <h2 style="font-size:14px;">Pace calculator</h2>
+    <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:10px;">
+      <form id="paceFourForm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="speed-label" style="font-weight:bold;">4-tops</span>
+        <span class="speed-label">Seat</span>
+        <input type="number" id="paceFourCount" min="1" max="200" value="60" style="width:60px;">
+        <span class="speed-label">over</span>
+        <input type="number" id="paceFourMinutes" min="1" max="240" value="60" style="width:60px;">
+        <span class="speed-label">min</span>
+        <button type="submit" class="ghost">Calculate</button>
+      </form>
+      <form id="paceSixForm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <span class="speed-label" style="font-weight:bold;">6-tops</span>
+        <span class="speed-label">Seat</span>
+        <input type="number" id="paceSixCount" min="1" max="200" value="30" style="width:60px;">
+        <span class="speed-label">over</span>
+        <input type="number" id="paceSixMinutes" min="1" max="240" value="60" style="width:60px;">
+        <span class="speed-label">min</span>
+        <button type="submit" class="ghost">Calculate</button>
+      </form>
+    </div>
+    <div id="paceFourResult" style="display:none;font-size:13px;background:var(--board);color:var(--chalk);padding:8px 12px;margin-top:12px;"></div>
+    <div id="paceSixResult" style="display:none;font-size:13px;background:var(--board);color:var(--chalk);padding:8px 12px;margin-top:8px;"></div>
+  </div>
+
+  <div class="panel" style="margin-bottom:20px;">
+    <h2 style="font-size:14px;">Table-freeing pace (live data)</h2>
+    <div class="speed-label" style="margin-top:6px;">Reads the actual occupied tables right now — not an estimate.</div>
+    <div style="display:flex;gap:12px;margin-top:10px;flex-wrap:wrap;">
+      <button type="button" class="ghost" id="freePaceFourBtn">Check 4-top freeing pace</button>
+      <button type="button" class="ghost" id="freePaceSixBtn">Check 6-top freeing pace</button>
+    </div>
+    <div id="freePaceFourResult" style="display:none;font-size:13px;background:var(--board);color:var(--chalk);padding:8px 12px;margin-top:12px;"></div>
+    <div id="freePaceSixResult" style="display:none;font-size:13px;background:var(--board);color:var(--chalk);padding:8px 12px;margin-top:8px;"></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Floor status</h2>
+      <div class="stat-row">
+        <div class="stat"><div class="n" id="occPct">0%</div><div class="l">Occupied</div></div>
+        <div class="stat"><div class="n" id="freeCount">80</div><div class="l">Tables free</div></div>
+        <div class="stat"><div class="n" id="waitCount">0</div><div class="l">On waitlist</div></div>
+        <div class="stat"><div class="n" id="avgWait">—</div><div class="l">Avg quoted wait</div></div>
+      </div>
+      <div id="floorSection" style="display:none;">
+        <div class="floor" id="floor"></div>
+        <div class="legend">
+          <span><span class="dot" style="background:var(--free)"></span>Free</span>
+          <span><span class="dot" style="background:var(--soon)"></span>Turning within 10 min</span>
+          <span><span class="dot" style="background:var(--occupied)"></span>Occupied</span>
+          <span>■ 4-top &nbsp; ● 6-top</span>
+        </div>
+      </div>
+
+      <div id="timerSection">
+        <h2 style="font-size:14px;margin-top:16px;">Active table timers</h2>
+        <ul class="wait-list" id="timerList"></ul>
+      </div>
+      <div class="log" id="log"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Add to waitlist</h2>
+      <form id="addForm">
+        <div class="row">
+          <input type="text" id="pname" placeholder="Name" required>
+          <select id="psize">
+            <option value="1">1 guest</option>
+            <option value="2" selected>2 guests</option>
+            <option value="3">3 guests</option>
+            <option value="4">4 guests</option>
+            <option value="5">5 guests</option>
+            <option value="6">6 guests</option>
+          </select>
+        </div>
+        <button type="submit">Quote wait &amp; add</button>
+      </form>
+
+      <details style="margin-bottom:14px;">
+        <summary style="cursor:pointer;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#665e50;">Batch add by name</summary>
+        <form id="batchNameForm" style="margin-top:10px;">
+          <textarea id="batchNames" rows="3" placeholder="One name per line — party size defaults to 2 unless you write 'Name, 4'" style="width:100%;font-family:inherit;font-size:13px;padding:8px;border:1px solid var(--line);"></textarea>
+          <button type="submit" style="margin-top:8px;">Add all to waitlist</button>
+        </form>
+      </details>
+
+      <details style="margin-bottom:14px;">
+        <summary style="cursor:pointer;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#665e50;">Simulate walk-in wave</summary>
+        <form id="waveForm" style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span class="speed-label">Add</span>
+          <input type="number" id="waveCount" min="1" max="200" value="10" style="width:60px;">
+          <span class="speed-label">parties over</span>
+          <input type="number" id="waveMinutes" min="1" max="240" value="10" style="width:60px;">
+          <span class="speed-label">minutes</span>
+          <button type="submit">Add wave</button>
+        </form>
+      </details>
+
+      <ul class="wait-list" id="waitList"></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- Config (from your host station tool) ----------
+let CONFIG = {
+  fourTops: 60, fourTurnover: 60,
+  sixTops: 30, sixTurnover: 80,
+  walkTime: 2,
+  overrunChance: 0.18,   // real tables run late ~18% of the time
+  overrunMinsMax: 18
+};
+
+let simMinutes = 18*60; // 6:00 PM start
+let tickHandle = null;
+
+let tables = [];
+let waitlist = [];
+let logEntries = [];
+let idCounter = 1;
+
+function initTables(){
+  tables = [];
+  for(let i=0;i<CONFIG.fourTops;i++){
+    tables.push({id:'4-'+i, type:4, turnover:CONFIG.fourTurnover, status:'free', freeAt:null, seatedAt:null});
+  }
+  for(let i=0;i<CONFIG.sixTops;i++){
+    tables.push({id:'6-'+i, type:6, turnover:CONFIG.sixTurnover, status:'free', freeAt:null, seatedAt:null});
+  }
+}
+
+function fmtClock(mins){
+  let h = Math.floor(mins/60)%24;
+  let m = Math.floor(mins%60);
+  const ampm = h>=12?'PM':'AM';
+  let h12 = h%12; if(h12===0) h12=12;
+  return `${h12}:${m.toString().padStart(2,'0')} ${ampm}`;
+}
+
+function log(msg){
+  logEntries.unshift(`[${fmtClock(simMinutes)}] ${msg}`);
+  if(logEntries.length>40) logEntries.pop();
+  const el = document.getElementById('log');
+  el.innerHTML = logEntries.map(l=>`<div>${l}</div>`).join('');
+}
+
+// table type needed for a party size — mirrors real host logic:
+// 1-4 guests -> four-top, 5-6 -> six-top (occasionally combine, kept simple/realistic)
+function tableTypeFor(size){ return size<=4 ? 4 : 6; }
+
+function freeUpTables(){
+  tables.forEach(t=>{
+    if(t.status==='occupied' && t.freeAt<=simMinutes){
+      t.status='free'; t.freeAt=null; t.seatedAt=null;
+    }
+  });
+}
+
+function fillFullHouseInstantly(count, minutes){
+  // Stagger seat times across the last `minutes`, ending right now — mirrors
+  // "we sat 80 tables in 80 minutes": some of those tables are already
+  // turning over by the time you hit the button, which is realistic.
+  let seated = 0;
+  let overflow = 0;
+  for(let i=0;i<count;i++){
+    // strict pattern: 2 tables of 4 then 1 table of 6, repeating
+    const posInCycle = i % 3;
+    const preferredType = posInCycle < 2 ? 4 : 6;
+    const size = preferredType === 4 ? (Math.random()<0.5?2:4) : 6;
+    let type = preferredType;
+    let candidates = tables.filter(t=>t.type===type && t.status==='free');
+    if(candidates.length===0){
+      const altType = type===4?6:4;
+      candidates = tables.filter(t=>t.type===altType && t.status==='free');
+      if(candidates.length>0) type = altType;
+    }
+    if(candidates.length===0){
+      // no table available anywhere right now — this party goes on the waitlist
+      // instead of vanishing, and gets seated automatically once a table frees up
+      const w = {id:'w'+(idCounter++), name:`Walk-in ${i+1}`, size, addedAt:simMinutes, quotedAt:simMinutes};
+      w.originalQuote = quoteFor(size, w.id);
+      waitlist.push(w);
+      overflow++;
+      continue;
+    }
+    const t = candidates[Math.floor(Math.random()*candidates.length)];
+    const seatedAt = simMinutes - minutes + (minutes * (i / count));
+    let turn = t.turnover;
+    if(Math.random()<CONFIG.overrunChance) turn += Math.random()*CONFIG.overrunMinsMax;
+    t.status='occupied';
+    t.seatedAt = seatedAt;
+    t.freeAt = seatedAt + turn;
+    seated++;
+  }
+  freeUpTables();
+  autoSeatWaitlist();
+  const stillOccupied = tables.filter(t=>t.status==='occupied').length;
+  if(overflow>0){
+    log(`Full house: seated ${seated} tables, ${overflow} parties over capacity added to the waitlist — they'll be seated automatically as tables free up.`);
+  } else {
+    log(`Full house: seated ${seated} tables, 1 per minute over the last ${minutes} minutes.`);
+  }
+  log(`Result: ${stillOccupied} tables currently occupied, ${tables.length - stillOccupied} free, ${waitlist.length} on waitlist.`);
+  renderAll();
+}
+
+// automatically seats waitlisted parties, in order, whenever a matching
+// table is free — this is what makes the waitlist actually functional
+// rather than just a static list you have to manage by hand
+function autoSeatWaitlist(){
+  let seatedAny = true;
+  while(seatedAny && waitlist.length>0){
+    seatedAny = false;
+    for(let i=0;i<waitlist.length;i++){
+      const w = waitlist[i];
+      const type = tableTypeFor(w.size);
+      let candidates = tables.filter(t=>t.type===type && t.status==='free');
+      if(candidates.length===0){
+        const altType = type===4?6:4;
+        candidates = tables.filter(t=>t.type===altType && t.status==='free');
+      }
+      if(candidates.length>0){
+        const t = candidates[0];
+        let turn = t.turnover;
+        if(Math.random()<CONFIG.overrunChance) turn += Math.random()*CONFIG.overrunMinsMax;
+        t.status='occupied';
+        t.seatedAt = simMinutes;
+        t.freeAt = simMinutes + turn;
+        log(`Auto-seated ${w.name} (party of ${w.size}) at table ${t.id} — was on the waitlist ${Math.round(simMinutes - w.addedAt)}m.`);
+        waitlist.splice(i,1);
+        seatedAny = true;
+        break; // restart scan since indices shifted
+      }
+    }
+  }
+}
+
+// background clock — runs at real 1:1 pace (1 real second = 1 sim second),
+// so tables free up on their actual 60/80-min schedule, not sped up
+function tick(){
+  simMinutes += 1/60;
+  freeUpTables();
+  autoSeatWaitlist();
+  renderAll();
+}
+tickHandle = setInterval(tick, 1000);
+
+// core quoting algorithm: rank soonest-free tables of the right type,
+// account for how many waitlist parties are already ahead in the queue for that type
+function quoteFor(size, excludeWaitId=null){
+  const type = tableTypeFor(size);
+  const turnoverForType = type===4 ? CONFIG.fourTurnover : CONFIG.sixTurnover;
+  const sameTypeTables = tables.filter(t=>t.type===type);
+  const N = sameTypeTables.length;
+  if(N===0) return 999; // no tables of this type exist at all
+
+  // parties already on the waitlist needing the same table type, ahead in line
+  const aheadInQueue = waitlist.filter(w=>w.id!==excludeWaitId && tableTypeFor(w.size)===type).length;
+
+  // "first available" time per table: free tables are available now,
+  // occupied tables are available at their freeAt — one entry per table, length N
+  const availableTimes = sameTypeTables
+    .map(t=> t.status==='free' ? simMinutes : t.freeAt)
+    .sort((a,b)=>a-b);
+
+  const slotsNeeded = aheadInQueue + 1; // this party's position in line, 1-indexed
+  let estimateAt;
+  if(slotsNeeded <= N){
+    estimateAt = availableTimes[slotsNeeded-1];
+  } else {
+    // beyond one full round of tables — each extra lap around the same N
+    // tables costs another full turnover, so quotes keep climbing instead
+    // of freezing at a single clamped value
+    const cycle = Math.floor((slotsNeeded-1)/N);
+    const posInCycle = (slotsNeeded-1)%N;
+    estimateAt = availableTimes[posInCycle] + cycle*turnoverForType;
+  }
+  const waitMins = Math.max(0, Math.round(estimateAt - simMinutes)) + CONFIG.walkTime;
+  return waitMins;
+}
+
+function renderFloor(){
+  const floor = document.getElementById('floor');
+  floor.innerHTML = tables.map(t=>{
+    let cls = 'table ' + (t.type===6?'six':'');
+    let label = t.type+'';
+    let mins = '';
+    if(t.status==='occupied'){
+      const remain = t.freeAt - simMinutes;
+      cls += remain<=10 ? ' soon' : ' occ';
+      mins = `<span class="mins">${Math.max(0,Math.round(remain))}m</span>`;
+    }
+    return `<div class="${cls}" title="${t.id}">${label}${mins}</div>`;
+  }).join('');
+
+  const occCount = tables.filter(t=>t.status==='occupied').length;
+  document.getElementById('occPct').textContent = Math.round(100*occCount/tables.length)+'%';
+  document.getElementById('freeCount').textContent = tables.length - occCount;
+  document.getElementById('waitCount').textContent = waitlist.length;
+
+  if(waitlist.length){
+    const avg = Math.round(waitlist.reduce((s,w)=>s+quoteFor(w.size,w.id),0)/waitlist.length);
+    document.getElementById('avgWait').textContent = avg+'m';
+  } else {
+    document.getElementById('avgWait').textContent = '—';
+  }
+}
+
+function renderWaitlist(){
+  const ul = document.getElementById('waitList');
+  if(waitlist.length===0){
+    ul.innerHTML = '<div class="empty-note">No one waiting. Floor is quiet — for now.</div>';
+    return;
+  }
+  ul.innerHTML = waitlist.map((w,i)=>{
+    const mins = quoteFor(w.size, w.id);
+    const over = (simMinutes - w.quotedAt) > w.originalQuote + 10;
+    return `<li>
+      <div>
+        <div class="party-name">${i+1}. ${w.name}</div>
+        <div class="party-meta">${w.size} guest${w.size>1?'s':''} · on list ${Math.round(simMinutes-w.addedAt)}m</div>
+      </div>
+      <div class="quote ${over?'over':''}">${mins}m</div>
+      <button class="seat-btn" data-id="${w.id}">Seat</button>
+    </li>`;
+  }).join('');
+
+  ul.querySelectorAll('.seat-btn').forEach(btn=>{
+    btn.onclick = ()=>seatParty(btn.dataset.id);
+  });
+}
+
+function seatParty(id){
+  const idx = waitlist.findIndex(w=>w.id===id);
+  if(idx===-1) return;
+  const w = waitlist[idx];
+  const type = tableTypeFor(w.size);
+  const free = tables.find(t=>t.type===type && t.status==='free');
+  if(free){
+    let turn = free.turnover;
+    if(Math.random()<CONFIG.overrunChance) turn += Math.random()*CONFIG.overrunMinsMax;
+    free.status='occupied';
+    free.seatedAt = simMinutes;
+    free.freeAt = simMinutes + turn;
+    log(`Seated ${w.name} (party of ${w.size}) at table ${free.id}.`);
+    waitlist.splice(idx,1);
+  } else {
+    log(`No table free yet for ${w.name} — waitlist unchanged.`);
+  }
+  renderAll();
+}
+
+function renderTimers(){
+  const list = document.getElementById('timerList');
+  const occ = tables.filter(t=>t.status==='occupied').sort((a,b)=>a.freeAt-b.freeAt);
+  if(occ.length===0){
+    list.innerHTML = '<div class="empty-note">No occupied tables right now.</div>';
+    return;
+  }
+  list.innerHTML = occ.map((t,i)=>{
+    const remain = Math.max(0, Math.round(t.freeAt - simMinutes));
+    const elapsed = Math.round(simMinutes - t.seatedAt);
+    const soon = remain<=10;
+    return `<li>
+      <div>
+        <div class="party-name">${i+1}. Table ${t.id} <span class="party-meta">(${t.type}-top)</span></div>
+        <div class="party-meta">Seated ${elapsed}m ago · frees at ${fmtClock(t.freeAt)}</div>
+      </div>
+      <div class="quote ${soon?'over':''}">${remain}m left</div>
+    </li>`;
+  }).join('');
+}
+
+function renderAll(){
+  freeUpTables();
+  renderFloor();
+  renderTimers();
+  renderWaitlist();
+  document.getElementById('clock').textContent = fmtClock(simMinutes);
+}
+
+document.getElementById('addForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const name = document.getElementById('pname').value.trim();
+  const size = parseInt(document.getElementById('psize').value,10);
+  if(!name) return;
+  const w = {id:'w'+(idCounter++), name, size, addedAt:simMinutes, quotedAt:simMinutes};
+  w.originalQuote = quoteFor(size, w.id);
+  waitlist.push(w);
+  log(`${name} (party of ${size}) added — quoted ${w.originalQuote}m.`);
+  document.getElementById('pname').value='';
+  autoSeatWaitlist();
+  renderAll();
+});
+
+document.getElementById('batchNameForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const raw = document.getElementById('batchNames').value;
+  const lines = raw.split('\n').map(l=>l.trim()).filter(l=>l.length>0);
+  if(lines.length===0) return;
+  let added = 0;
+  lines.forEach(line=>{
+    // supports "Name" or "Name, 4" for an explicit party size
+    const parts = line.split(',');
+    const name = parts[0].trim();
+    let size = parseInt(parts[1],10);
+    if(!name) return;
+    if(isNaN(size) || size<1 || size>6) size = 2;
+    const w = {id:'w'+(idCounter++), name, size, addedAt:simMinutes, quotedAt:simMinutes};
+    w.originalQuote = quoteFor(size, w.id);
+    waitlist.push(w);
+    added++;
+  });
+  log(`Batch add: ${added} parties added to the waitlist at once.`);
+  document.getElementById('batchNames').value='';
+  autoSeatWaitlist();
+  renderAll();
+});
+
+document.getElementById('waveForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const count = Math.max(1, parseInt(document.getElementById('waveCount').value,10) || 1);
+  const minutes = Math.max(1, parseInt(document.getElementById('waveMinutes').value,10) || 1);
+  // stagger addedAt across the last `minutes`, ending now — same pacing idea
+  // as the Full House Simulator, but for people joining the waitlist over time
+  // e.g. "10 parties over 10 minutes" = one name added to the list every minute
+  for(let i=0;i<count;i++){
+    // strict pattern: 2 parties needing a 4-top, then 1 needing a 6-top, repeating
+    const posInCycle = i % 3;
+    const size = posInCycle < 2 ? (Math.random()<0.5?2:4) : 6;
+    const addedAt = simMinutes - minutes + (minutes * (i / count));
+    const w = {id:'w'+(idCounter++), name:`Walk-in ${i+1}`, size, addedAt, quotedAt:addedAt};
+    w.originalQuote = quoteFor(size, w.id);
+    waitlist.push(w);
+  }
+  log(`Walk-in wave: ${count} parties joined the waitlist, one every ${(minutes*60/count).toFixed(0)}s over the last ${minutes} minutes.`);
+  autoSeatWaitlist();
+  renderAll();
+});
+
+function updateSubtitle(){
+  document.getElementById('subtitle').textContent =
+    `Live floor simulator — ${CONFIG.fourTops} four-tops (${CONFIG.fourTurnover}m) · ${CONFIG.sixTops} six-tops (${CONFIG.sixTurnover}m)`;
+}
+
+document.getElementById('floorConfigForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  CONFIG.fourTops = Math.max(0, parseInt(document.getElementById('cfgFourCount').value,10) || 0);
+  CONFIG.fourTurnover = Math.max(1, parseInt(document.getElementById('cfgFourTurn').value,10) || 1);
+  CONFIG.sixTops = Math.max(0, parseInt(document.getElementById('cfgSixCount').value,10) || 0);
+  CONFIG.sixTurnover = Math.max(1, parseInt(document.getElementById('cfgSixTurn').value,10) || 1);
+  CONFIG.walkTime = Math.max(0, parseInt(document.getElementById('cfgWalk').value,10) || 0);
+  simMinutes = 18*60;
+  initTables();
+  waitlist = [];
+  logEntries = [];
+  updateSubtitle();
+  renderAll();
+  log(`Floor reconfigured — ${CONFIG.fourTops} four-tops (${CONFIG.fourTurnover}m), ${CONFIG.sixTops} six-tops (${CONFIG.sixTurnover}m), walk time ${CONFIG.walkTime}m.`);
+});
+
+function calcPace(count, minutes){
+  const totalSeconds = minutes * 60;
+  const secondsPerTable = totalSeconds / count;
+  if(secondsPerTable >= 60){
+    const mins = secondsPerTable/60;
+    return `1 table every ${mins % 1 === 0 ? mins : mins.toFixed(1)} minute${mins!==1?'s':''}`;
+  }
+  return `1 table every ${Math.round(secondsPerTable)} seconds`;
+}
+
+// Reads the real occupied tables of a given type and reports the actual
+// pace at which they'll free up — computed from real freeAt data on the
+// floor right now, not a projection or a guess.
+function calcFreeingPace(type){
+  const occ = tables.filter(t=>t.type===type && t.status==='occupied').sort((a,b)=>a.freeAt-b.freeAt);
+  const label = type===4 ? '4-top' : '6-top';
+  if(occ.length===0){
+    return `No occupied ${label} tables right now — nothing to report.`;
+  }
+  const nextFreeIn = Math.max(0, Math.round(occ[0].freeAt - simMinutes));
+  if(occ.length===1){
+    return `1 occupied ${label} table. It frees in ${nextFreeIn}m.`;
+  }
+  let totalGap = 0;
+  for(let i=1;i<occ.length;i++){
+    totalGap += occ[i].freeAt - occ[i-1].freeAt;
+  }
+  const avgGap = totalGap / (occ.length-1);
+  const lastFreeIn = Math.round(occ[occ.length-1].freeAt - simMinutes);
+  return `${occ.length} occupied ${label} tables. Next one frees in ${nextFreeIn}m, last one in ${lastFreeIn}m — averaging one every ${avgGap.toFixed(1)}m in between.`;
+}
+
+document.getElementById('freePaceFourBtn').addEventListener('click', ()=>{
+  const box = document.getElementById('freePaceFourResult');
+  box.style.display = 'block';
+  box.textContent = calcFreeingPace(4);
+});
+document.getElementById('freePaceSixBtn').addEventListener('click', ()=>{
+  const box = document.getElementById('freePaceSixResult');
+  box.style.display = 'block';
+  box.textContent = calcFreeingPace(6);
+});
+
+document.getElementById('paceFourForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const count = Math.max(1, parseInt(document.getElementById('paceFourCount').value,10) || 1);
+  const minutes = Math.max(1, parseInt(document.getElementById('paceFourMinutes').value,10) || 1);
+  const box = document.getElementById('paceFourResult');
+  box.style.display = 'block';
+  box.textContent = `4-tops: seating ${count} over ${minutes} minutes = ${calcPace(count, minutes)}.`;
+});
+
+document.getElementById('paceSixForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const count = Math.max(1, parseInt(document.getElementById('paceSixCount').value,10) || 1);
+  const minutes = Math.max(1, parseInt(document.getElementById('paceSixMinutes').value,10) || 1);
+  const box = document.getElementById('paceSixResult');
+  box.style.display = 'block';
+  box.textContent = `6-tops: seating ${count} over ${minutes} minutes = ${calcPace(count, minutes)}.`;
+});
+
+document.getElementById('fullHouseForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const count = Math.max(1, parseInt(document.getElementById('fhTables').value,10) || 1);
+  const minutes = Math.max(1, parseInt(document.getElementById('fhMinutes').value,10) || 1);
+  fillFullHouseInstantly(count, minutes);
+});
+document.getElementById('resetBtn').onclick = ()=>{
+  clearInterval(tickHandle);
+  simMinutes = 18*60;
+  initTables();
+  waitlist = [];
+  logEntries = [];
+  renderAll();
+  log('Floor reset — 6:00 PM, all tables clear.');
+  tickHandle = setInterval(tick, 1000);
+};
+
+document.getElementById('toggleFloorBtn').onclick = ()=>{
+  const sec = document.getElementById('floorSection');
+  const btn = document.getElementById('toggleFloorBtn');
+  const hidden = sec.style.display === 'none';
+  sec.style.display = hidden ? 'block' : 'none';
+  btn.textContent = hidden ? 'Hide table view' : 'Show table view';
+};
+
+initTables();
+updateSubtitle();
+renderAll();
+log('Floor cleared and ready. Use the Full House Simulator to seat guests.');
+</script>
+</body>
+</html>
